@@ -1,0 +1,158 @@
+.battlefield {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  background: #ffffff;
+  cursor: crosshair;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  text-align: center;
+  padding: 2rem;
+  max-width: 360px;
+  position: relative;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.card .avatar {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 1.25rem;
+}
+
+.card h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 0 0 0.25rem 0;
+  letter-spacing: -0.02em;
+  color: #111;
+}
+
+.card .role {
+  margin: 0;
+  color: #666;
+  font-size: 0.95rem;
+}
+
+.tank {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
+  z-index: 2;
+  left: 0;
+  top: 0;
+}
+
+.tank img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.target-marker {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid rgba(255, 220, 0, 0.9);
+  border-radius: 50%;
+  background: rgba(255, 220, 0, 0.25);
+  pointer-events: none;
+  z-index: 1;
+  animation: pulse 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(1.2); opacity: 0.8; }
+}
+
+.projectile {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: #333;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 3;
+  box-shadow: 0 0 4px rgba(0,0,0,0.4);
+}
+
+.impact {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,180,0,0.9) 0%, rgba(220,80,0,0.5) 40%, transparent 70%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.kills {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  pointer-events: none;
+}
+
+.enemy {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* One frame visible: 48px wide. Sheet is 4 frames so full sheet = 192px when scaled. */
+.enemy-spider-wrap {
+  width: 48px;
+  height: 75px; /* 20 * (48/12.75) so aspect of one frame preserved */
+  overflow: hidden;
+}
+
+.enemy-spider {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+}
+
+.enemy-spider-sheet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 400%; /* 4 frames */
+  height: 100%;
+  animation: spider-frames 0.24s steps(4) infinite;
+}
+
+.enemy-spider-sheet img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: 0 0;
+}
+
+@keyframes spider-frames {
+  0%   { transform: translateX(0); }
+  25%  { transform: translateX(-25%); }
+  50%  { transform: translateX(-50%); }
+  75%  { transform: translateX(-75%); }
+  100% { transform: translateX(0); }
+}
+
