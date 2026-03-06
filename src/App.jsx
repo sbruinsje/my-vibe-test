@@ -1,7 +1,6 @@
 import { useRef, useState, useEffect } from 'react'
 import tankImg from './tank.png'
 import avatar from './avatar.png'
-import EnemySpider from './EnemySpider.jsx'
 import './App.css'
 
 const SPEED = 2
@@ -15,6 +14,31 @@ const HIT_RADIUS = 22
 const ENEMY_MARGIN = 40
 const MAX_ENEMIES = 2
 const ENEMY_ARRIVAL = 45
+const MAX_AVATAR_HEALTH = 5
+const TANK_START_BELOW_CARD = 200
+
+function getFireParticles(hits) {
+  const count = 32 + (hits - 3) * 24
+  const sizeBoost = hits >= 4 ? 1.5 : 1
+  return Array.from({ length: count }, (_, i) => ({
+    angle: (i / count) * 360,
+    delay: (i % 6) * 0.05,
+    duration: 0.9 + (i % 4) * 0.12,
+    size: (3 + (i % 4)) * sizeBoost,
+    radius: 70 + (i % 4) * 6 + (hits - 3) * 4,
+  }))
+}
+
+function getExplosionParticles() {
+  return Array.from({ length: 56 }, (_, i) => ({
+    id: i,
+    angle: (i / 56) * 360 + Math.random() * 20,
+    delay: Math.random() * 0.08,
+    duration: 0.5 + Math.random() * 0.25,
+    distance: 80 + Math.random() * 60,
+    size: 4 + Math.random() * 6,
+  }))
+}
 
 let nextId = 1
 
@@ -30,16 +54,39 @@ export default function App() {
   const [projectile, setProjectile] = useState(null)
   const [impact, setImpact] = useState(null)
   const [enemies, setEnemies] = useState([])
-  const [kills, setKills] = useState(0)
+  const [health, setHealth] = useState(MAX_AVATAR_HEALTH)
+  const healthRef = useRef(MAX_AVATAR_HEALTH)
+  healthRef.current = health
+  const [shakeTrigger, setShakeTrigger] = useState(0)
+  const [explosionParticles, setExplosionParticles] = useState(null)
+  const [showGameOver, setShowGameOver] = useState(false)
+
+  const exploded = health <= 0
+
+  useEffect(() => {
+    if (health <= 0 && !explosionParticles) {
+      setExplosionParticles(getExplosionParticles())
+    }
+  }, [health, explosionParticles])
+
+  useEffect(() => {
+    if (!exploded) return
+    const t = setTimeout(() => setShowGameOver(true), 1200)
+    return () => clearTimeout(t)
+  }, [exploded])
 
   tankRef.current = tank
   enemiesRef.current = enemies
   sizeRef.current = size
 
-  // Center tank on first size known
+  // Start tank centered horizontally, vertically below the card
   useEffect(() => {
     if (size.w && size.h && tank.x === 0 && tank.y === 0) {
-      setTank((t) => ({ ...t, x: size.w / 2, y: size.h / 2 }))
+      setTank((t) => ({
+        ...t,
+        x: size.w / 2,
+        y: size.h / 2 + TANK_START_BELOW_CARD,
+      }))
     }
   }, [size.w, size.h])
 
@@ -58,6 +105,10 @@ export default function App() {
   useEffect(() => {
     let raf = 0
     const tick = () => {
+      if (healthRef.current <= 0) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
       const { w, h } = sizeRef.current
       if (w && h) {
         const cx = w / 2
@@ -86,18 +137,22 @@ export default function App() {
             return [...prev, { id: nextId++, x, y }]
           })
         }
-        setEnemies((prev) =>
-          prev
-            .map((e) => {
-              const dx = cx - e.x
-              const dy = cy - e.y
-              const dist = Math.hypot(dx, dy)
-              if (dist < ENEMY_ARRIVAL) return null
-              const step = Math.min(ENEMY_SPEED, dist)
-              return { ...e, x: e.x + (dx / dist) * step, y: e.y + (dy / dist) * step }
-            })
-            .filter(Boolean)
-        )
+        setEnemies((prev) => {
+          const result = prev.map((e) => {
+            const dx = cx - e.x
+            const dy = cy - e.y
+            const dist = Math.hypot(dx, dy)
+            if (dist < ENEMY_ARRIVAL) return null
+            const step = Math.min(ENEMY_SPEED, dist)
+            return { ...e, x: e.x + (dx / dist) * step, y: e.y + (dy / dist) * step }
+          })
+          const arrived = result.filter((x) => x === null).length
+          if (arrived > 0) {
+            setHealth((h) => Math.max(0, h - arrived))
+            setShakeTrigger((s) => s + 1)
+          }
+          return result.filter(Boolean)
+        })
       }
       raf = requestAnimationFrame(tick)
     }
@@ -175,7 +230,7 @@ export default function App() {
         const hit = list.find((e) => Math.hypot(e.x - px, e.y - py) < HIT_RADIUS)
         if (hit) {
           setEnemies((prev) => prev.filter((e) => e.id !== hit.id))
-          setKills((k) => k + 1)
+          setHealth((h) => Math.min(MAX_AVATAR_HEALTH, h + 1))
           setImpact({ x: hit.x, y: hit.y, progress: 0 })
           return null
         }
@@ -219,28 +274,102 @@ export default function App() {
       role="application"
       aria-label="Click to move tank, right-click to fire"
     >
-      <div className="kills" aria-live="polite">
-        Kills: {kills}
+      <div className="top-bar">
+        <span className="health-label">Health</span>
+        <div
+          className={`health-bar-wrap ${health <= 2 ? 'health-low' : ''} ${health === 0 ? 'health-critical' : ''}`}
+          aria-label={`Health ${health} of ${MAX_AVATAR_HEALTH}`}
+        >
+          <div className="health-bar" style={{ width: `${(health / MAX_AVATAR_HEALTH) * 100}%` }} />
+        </div>
       </div>
       {enemies.map((e) => {
         const cx = size.w / 2
         const cy = size.h / 2
-        const angle = (Math.atan2(cy - e.y, cx - e.x) * 180) / Math.PI
+        const dx = cx - e.x
+        const dy = cy - e.y
+        const angle = (Math.atan2(dx, -dy) * 180) / Math.PI
         return (
           <div
             key={e.id}
-            className="enemy enemy-spider-wrap"
-            style={{ left: e.x, top: e.y }}
+            className="enemy enemy-tank"
+            style={{
+              left: e.x,
+              top: e.y,
+              transform: `translate(-50%,-50%) rotate(${angle}deg)`,
+            }}
             aria-hidden
           >
-            <EnemySpider angle={angle} />
+            <img src={tankImg} alt="" />
           </div>
         )
       })}
       <main className="card">
-        <img src={avatar} alt="Stefan Bruins" className="avatar" />
-        <h1>Stefan Bruins</h1>
-        <p className="role">Developer</p>
+        <div key={shakeTrigger} className="avatar-wrap">
+          {!exploded && (
+            <img src={avatar} alt="Stefan Bruins" className={`avatar ${shakeTrigger > 0 ? 'avatar-shake' : ''}`} />
+          )}
+          {health >= 1 && health <= 2 && (
+            <div className="avatar-fire" aria-hidden>
+              {getFireParticles(MAX_AVATAR_HEALTH - health).map((p, i) => (
+                <div
+                  key={i}
+                  className="fire-particle"
+                  style={{
+                    '--angle': `${p.angle}deg`,
+                    '--delay': `${p.delay}s`,
+                    '--duration': `${p.duration}s`,
+                    '--size': `${p.size}px`,
+                    '--radius': `${p.radius}px`,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+          {exploded && explosionParticles && (
+            <>
+              <div className="avatar-explosion" aria-hidden>
+                {explosionParticles.map((p) => (
+                  <div
+                    key={p.id}
+                    className="explosion-particle"
+                    style={{
+                      '--angle': `${p.angle}deg`,
+                      '--delay': `${p.delay}s`,
+                      '--duration': `${p.duration}s`,
+                      '--distance': `${p.distance}px`,
+                      '--size': `${p.size}px`,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="card-explosion" aria-hidden>
+                {explosionParticles.slice(0, 24).map((p) => (
+                  <div
+                    key={`card-${p.id}`}
+                    className="explosion-particle"
+                    style={{
+                      '--angle': `${p.angle + 30}deg`,
+                      '--delay': `${p.delay + 0.05}s`,
+                      '--duration': `${p.duration * 0.8}s`,
+                      '--distance': `${(p.distance || 100) * 0.7}px`,
+                      '--size': `${(p.size || 5) * 0.8}px`,
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+        {!exploded && (
+          <>
+            <h1>Stefan Bruins</h1>
+            <p className="role">Developer</p>
+          </>
+        )}
+        {showGameOver && (
+          <p className="game-over">Game over</p>
+        )}
       </main>
       <div
         className="tank"
